@@ -2246,6 +2246,8 @@ class OpenAIResponsesModel(Model[AsyncOpenAI]):
             provider_details['timestamp'] = number_to_datetime(response.created_at)
         if response.conversation:
             provider_details['conversation_id'] = response.conversation.id
+        if response.moderation is not None:
+            provider_details['moderation'] = response.moderation.model_dump()
         if response.background:
             # Mark the response as a cancellable server-side background job (see
             # `cancel_suspended_response`), independent of the `continuation_delay` poll interval.
@@ -3769,6 +3771,11 @@ class OpenAIResponsesStreamedResponse(StreamedResponse):
 
                     self._usage += self._map_usage(chunk.response)
                     self._store_conversation_id(chunk.response)
+                    if chunk.response.moderation is not None:
+                        self.provider_details = {
+                            **(self.provider_details or {}),
+                            'moderation': chunk.response.moderation.model_dump(),
+                        }
                     self._set_state(chunk.response.status)
 
                     raw_finish_reason = (

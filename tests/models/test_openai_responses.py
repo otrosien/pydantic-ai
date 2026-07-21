@@ -141,6 +141,34 @@ async def test_openai_responses_model_simple_response(allow_model_requests: None
     assert result.output == snapshot('The capital of France is Paris.')
 
 
+@pytest.mark.parametrize('stream', [False, True])
+async def test_openai_responses_moderation_provider_details(allow_model_requests: None, stream: bool):
+    moderation = type('Moderation', (), {'model_dump': lambda self: {'flagged': True}})()
+    response = response_message([]).model_copy(update={'moderation': moderation})
+
+    if stream:
+        mock_client = MockOpenAIResponses.create_mock_stream(
+            [
+                resp.ResponseCreatedEvent(response=response, type='response.created', sequence_number=0),
+                resp.ResponseCompletedEvent(response=response, type='response.completed', sequence_number=1),
+            ]
+        )
+    else:
+        mock_client = MockOpenAIResponses.create_mock(response)
+
+    model = OpenAIResponsesModel('gpt-4o', provider=OpenAIProvider(openai_client=mock_client))
+    agent = Agent(model=model)
+    if stream:
+        async with agent.run_stream('Hello') as result:
+            await result.get_output()
+    else:
+        result = await agent.run('Hello')
+
+    model_response = message(result.all_messages(), ModelResponse, index=-1)
+    assert model_response.provider_details is not None
+    assert model_response.provider_details['moderation'] == {'flagged': True}
+
+
 async def test_openai_responses_image_detail_vendor_metadata(allow_model_requests: None):
     c = response_message(
         [
